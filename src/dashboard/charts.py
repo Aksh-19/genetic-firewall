@@ -1,10 +1,11 @@
+import html
 from typing import Any, Dict, List
 
 import plotly.graph_objects as go
 
 
 def get_cyber_css() -> str:
-    """Returns custom CSS for a flamboyant dark cyber-command Streamlit HUD."""
+    """Returns custom CSS for a smooth, zero-flicker dark cyber-command HUD."""
     return """
     <style>
         .stApp {
@@ -13,6 +14,20 @@ def get_cyber_css() -> str:
             );
             color: #e2e8f0;
             font-family: 'Space Grotesk', -apple-system, BlinkMacSystemFont, sans-serif;
+        }
+
+        /* Prevent Streamlit's stale-rerun gray-out / opacity blink */
+        [data-stale="true"],
+        .stElementContainer,
+        [data-testid="stVerticalBlock"],
+        [data-testid="stPlotlyChart"],
+        .js-plotly-plot {
+            opacity: 1 !important;
+            transition: none !important;
+        }
+
+        [data-testid="stSkeleton"] {
+            display: none !important;
         }
 
         [data-testid="stSidebar"] {
@@ -29,9 +44,9 @@ def get_cyber_css() -> str:
             );
             border: 1px solid rgba(0, 245, 212, 0.38);
             border-radius: 16px;
-            padding: 18px 24px;
-            margin-bottom: 18px;
-            box-shadow: 0 0 28px rgba(0, 245, 212, 0.12);
+            padding: 16px 22px;
+            margin-bottom: 14px;
+            box-shadow: 0 0 24px rgba(0, 245, 212, 0.12);
             display: flex;
             justify-content: space-between;
             align-items: center;
@@ -40,7 +55,7 @@ def get_cyber_css() -> str:
         }
 
         .cyber-title {
-            font-size: 1.75rem;
+            font-size: 1.65rem;
             font-weight: 700;
             background: linear-gradient(90deg, #00f5d4, #00bbf9, #ff4ecd);
             -webkit-background-clip: text;
@@ -51,12 +66,12 @@ def get_cyber_css() -> str:
 
         .cyber-subtitle {
             color: #94a3b8;
-            font-size: 0.92rem;
+            font-size: 0.9rem;
             margin-top: 4px;
         }
 
         .status-pill {
-            font-family: 'JetBrains Mono', monospace;
+            font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
             font-weight: 700;
             font-size: 0.85rem;
             padding: 8px 16px;
@@ -73,10 +88,16 @@ def get_cyber_css() -> str:
         }
 
         .pill-attack {
-            background: rgba(255, 42, 133, 0.22);
+            background: rgba(255, 42, 133, 0.24);
             color: #ff4d94;
             border: 1px solid #ff2a85;
-            animation: pulse-alert 1.2s infinite;
+            box-shadow: 0 0 18px rgba(255, 42, 133, 0.65);
+        }
+
+        .pill-paused {
+            background: rgba(255, 183, 3, 0.16);
+            color: #ffb703;
+            border: 1px solid rgba(255, 183, 3, 0.55);
         }
 
         .pill-idle {
@@ -85,39 +106,145 @@ def get_cyber_css() -> str:
             border: 1px solid rgba(148, 163, 184, 0.4);
         }
 
-        @keyframes pulse-alert {
-            0% { box-shadow: 0 0 8px rgba(255, 42, 133, 0.45); }
-            50% { box-shadow: 0 0 24px rgba(255, 42, 133, 0.95); }
-            100% { box-shadow: 0 0 8px rgba(255, 42, 133, 0.45); }
+        .kpi-grid {
+            display: grid;
+            grid-template-columns: repeat(6, minmax(0, 1fr));
+            gap: 12px;
+            margin-bottom: 14px;
+        }
+
+        @media (max-width: 1100px) {
+            .kpi-grid {
+                grid-template-columns: repeat(3, minmax(0, 1fr));
+            }
         }
 
         .kpi-card {
-            background: rgba(15, 23, 42, 0.72);
-            border: 1px solid rgba(123, 97, 255, 0.3);
+            background: rgba(15, 23, 42, 0.78);
+            border: 1px solid rgba(123, 97, 255, 0.32);
             border-radius: 14px;
-            padding: 14px 16px;
-            box-shadow: 0 6px 20px rgba(0, 0, 0, 0.35);
-            backdrop-filter: blur(8px);
+            padding: 13px 15px;
+            box-shadow: 0 6px 18px rgba(0, 0, 0, 0.35);
         }
 
         .kpi-label {
-            font-size: 0.76rem;
+            font-size: 0.74rem;
             text-transform: uppercase;
             letter-spacing: 0.9px;
             color: #94a3b8;
         }
 
         .kpi-value {
-            font-family: 'JetBrains Mono', monospace;
-            font-size: 1.55rem;
+            font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+            font-size: 1.5rem;
             font-weight: 700;
             margin-top: 4px;
         }
 
         .kpi-sub {
-            font-size: 0.78rem;
+            font-size: 0.76rem;
             color: #64748b;
             margin-top: 2px;
+        }
+
+        .shield-strip {
+            background: rgba(15, 23, 42, 0.74);
+            border: 1px solid rgba(0, 245, 212, 0.25);
+            border-radius: 14px;
+            padding: 12px 18px;
+            margin-bottom: 14px;
+            display: grid;
+            grid-template-columns: 220px 1fr;
+            gap: 18px;
+            align-items: center;
+        }
+
+        .outcome-bars {
+            display: grid;
+            grid-template-columns: repeat(4, minmax(0, 1fr));
+            gap: 12px;
+        }
+
+        .outcome-item {
+            background: rgba(9, 14, 28, 0.72);
+            border-radius: 10px;
+            padding: 8px 12px;
+            border: 1px solid rgba(148, 163, 184, 0.16);
+        }
+
+        .outcome-bar-bg {
+            height: 6px;
+            border-radius: 999px;
+            background: rgba(148, 163, 184, 0.16);
+            margin-top: 6px;
+            overflow: hidden;
+        }
+
+        .outcome-bar-fill {
+            height: 100%;
+            border-radius: 999px;
+        }
+
+        .cyber-table-wrap {
+            background: rgba(10, 15, 30, 0.85);
+            border: 1px solid rgba(0, 245, 212, 0.24);
+            border-radius: 12px;
+            overflow: hidden;
+            margin-bottom: 10px;
+        }
+
+        .cyber-table {
+            width: 100%;
+            border-collapse: collapse;
+            font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+            font-size: 0.86rem;
+        }
+
+        .cyber-table th {
+            background: rgba(15, 23, 42, 0.95);
+            color: #94a3b8;
+            text-align: left;
+            padding: 10px 14px;
+            font-size: 0.76rem;
+            text-transform: uppercase;
+            letter-spacing: 0.8px;
+            border-bottom: 1px solid rgba(148, 163, 184, 0.2);
+        }
+
+        .cyber-table td {
+            padding: 9px 14px;
+            border-bottom: 1px solid rgba(148, 163, 184, 0.08);
+            color: #e2e8f0;
+        }
+
+        .cyber-table tr:last-child td {
+            border-bottom: none;
+        }
+
+        .badge {
+            display: inline-block;
+            padding: 2px 9px;
+            border-radius: 999px;
+            font-size: 0.76rem;
+            font-weight: 700;
+        }
+
+        .badge-drop {
+            background: rgba(255, 42, 133, 0.2);
+            color: #ff4d94;
+            border: 1px solid rgba(255, 42, 133, 0.55);
+        }
+
+        .badge-allow {
+            background: rgba(0, 245, 212, 0.16);
+            color: #00f5d4;
+            border: 1px solid rgba(0, 245, 212, 0.5);
+        }
+
+        .badge-safe {
+            background: rgba(255, 183, 3, 0.18);
+            color: #ffb703;
+            border: 1px solid rgba(255, 183, 3, 0.55);
         }
 
         .neon-cyan { color: #00f5d4; }
@@ -146,7 +273,215 @@ def get_cyber_css() -> str:
     """
 
 
-def _base_layout(title: str, height: int = 330) -> Dict[str, Any]:
+def render_banner_and_kpis_html(snap: Dict[str, Any]) -> str:
+    """Renders the cyber banner, 6 KPI cards, and SVG accuracy strip in one DOM block."""
+    running = bool(snap.get("running", False))
+    has_started = bool(snap.get("has_started", False))
+    phase = str(snap.get("traffic_phase", "IDLE"))
+    proxy_port = snap.get("proxy_port")
+    server_port = snap.get("server_port")
+
+    if running:
+        if phase == "NORMAL":
+            pill_cls, pill_text = "pill-normal", "🟢 SHIELD NOMINAL"
+        else:
+            pill_cls, pill_text = "pill-attack", f"🚨 THREAT: {html.escape(phase)}"
+    elif has_started:
+        pill_cls, pill_text = "pill-paused", f"⏸ PAUSED ({html.escape(phase)})"
+    else:
+        pill_cls, pill_text = "pill-idle", "⚪ STANDBY"
+
+    if proxy_port and server_port:
+        port_info = f"Proxy 127.0.0.1:{proxy_port} -> Server 127.0.0.1:{server_port}"
+    elif has_started and not running:
+        port_info = "Paused (evolved state preserved — press Resume to continue)"
+    else:
+        port_info = "Observe / In-Process Mode"
+
+    buf = snap.get("buffer_stats", {})
+    proxy = snap.get("proxy_stats", {})
+    server = snap.get("server_stats", {})
+    applier = snap.get("applier_stats", {})
+    hp = snap.get("hyperparams", {})
+    eval_stats = snap.get("eval_stats", {})
+
+    cards = [
+        (
+            "Generation",
+            f"#{snap.get('generation', 0)}",
+            f"Pop {hp.get('population_size', 50)} | {hp.get('rules_count', 8)} rules",
+            "neon-violet",
+        ),
+        (
+            "Best Fitness",
+            f"{snap.get('best_fitness', 0.0):.1f}",
+            f"Avg: {snap.get('avg_fitness', 0.0):.1f}",
+            "neon-cyan",
+        ),
+        (
+            "Proxy Drops",
+            f"{proxy.get('dropped_attacks', 0)}",
+            f"Total dropped: {proxy.get('dropped_total', 0)}",
+            "neon-pink",
+        ),
+        (
+            "Server Legit",
+            f"{server.get('legit_received', 0)}",
+            f"Health checks OK: {server.get('health_checks_ok', 0)}",
+            "neon-blue",
+        ),
+        (
+            "Attack Leaks",
+            f"{server.get('attack_received', 0)}",
+            f"Window: {buf.get('window_size', 0)}/{buf.get('capacity', 600)}",
+            "neon-amber",
+        ),
+        (
+            "Rule Applier",
+            f"{applier.get('updates_applied', 0)} applied",
+            f"Skip: {applier.get('updates_skipped_rate_limit', 0)} | "
+            f"RB: {applier.get('rollbacks_triggered', 0)}",
+            "neon-cyan",
+        ),
+    ]
+    cards_html = "".join(
+        '<div class="kpi-card">'
+        f'<div class="kpi-label">{html.escape(lbl)}</div>'
+        f'<div class="kpi-value {cls}">{html.escape(val)}</div>'
+        f'<div class="kpi-sub">{html.escape(sub)}</div>'
+        "</div>"
+        for lbl, val, sub, cls in cards
+    )
+
+    tp = int(eval_stats.get("tp", 0))
+    tn = int(eval_stats.get("tn", 0))
+    fn = int(eval_stats.get("fn", 0))
+    fp = int(eval_stats.get("fp", 0))
+    total = tp + tn + fn + fp
+    acc_pct = ((tp + tn) / total * 100.0) if total > 0 else 0.0
+    circumference = 163.36  # 2 * pi * 26
+    dash_offset = circumference * (1.0 - max(0.0, min(100.0, acc_pct)) / 100.0)
+    ring_color = "#00f5d4" if acc_pct >= 85 else ("#ffb703" if acc_pct >= 60 else "#ff2a85")
+
+    outcomes = [
+        ("Attacks Caught (TP)", tp, "#00f5d4", "neon-cyan"),
+        ("Legit Allowed (TN)", tn, "#00bbf9", "neon-blue"),
+        ("Attacks Missed (FN)", fn, "#ff2a85", "neon-pink"),
+        ("False Blocks (FP)", fp, "#ffb703", "neon-amber"),
+    ]
+    outcomes_html = ""
+    for title, count, bar_color, txt_cls in outcomes:
+        pct = (count / total * 100.0) if total > 0 else 0.0
+        outcomes_html += (
+            '<div class="outcome-item">'
+            f'<div class="kpi-label">{html.escape(title)}</div>'
+            f'<div class="kpi-value {txt_cls}" style="font-size:1.15rem;">{count} '
+            f'<span style="font-size:0.76rem;color:#64748b;">({pct:.1f}%)</span></div>'
+            '<div class="outcome-bar-bg">'
+            f'<div class="outcome-bar-fill" style="width:{pct:.1f}%;background:{bar_color};"></div>'
+            "</div></div>"
+        )
+
+    return f"""
+    <div class="cyber-banner">
+        <div>
+            <h1 class="cyber-title">🧬 GENETIC FIREWALL // CYBER COMMAND</h1>
+            <div class="cyber-subtitle">
+                Adaptive Evolutionary Packet Filter &bull; {html.escape(port_info)}
+            </div>
+        </div>
+        <div class="status-pill {pill_cls}">{pill_text}</div>
+    </div>
+    <div class="kpi-grid">{cards_html}</div>
+    <div class="shield-strip">
+        <div style="display:flex;align-items:center;gap:14px;">
+            <svg width="64" height="64" viewBox="0 0 64 64">
+                <circle cx="32" cy="32" r="26" fill="none"
+                        stroke="rgba(148,163,184,0.18)" stroke-width="6"/>
+                <circle cx="32" cy="32" r="26" fill="none"
+                        stroke="{ring_color}" stroke-width="6" stroke-linecap="round"
+                        stroke-dasharray="{circumference:.2f}"
+                        stroke-dashoffset="{dash_offset:.2f}"
+                        transform="rotate(-90 32 32)"/>
+                <text x="32" y="36" text-anchor="middle" fill="#e2e8f0"
+                      font-family="monospace" font-size="13" font-weight="700">
+                    {acc_pct:.0f}%
+                </text>
+            </svg>
+            <div>
+                <div class="kpi-label">Shield Accuracy</div>
+                <div class="kpi-value neon-cyan" style="font-size:1.25rem;">{acc_pct:.1f}%</div>
+                <div class="kpi-sub">{total} window packets</div>
+            </div>
+        </div>
+        <div class="outcome-bars">{outcomes_html}</div>
+    </div>
+    """
+
+
+def render_cyber_rulebook_html(rows: List[Dict[str, str]]) -> str:
+    """Renders the enforced rulebook as a flicker-free styled HTML table."""
+    if not rows:
+        return ""
+    body = ""
+    for row in rows:
+        order = html.escape(row["Order"])
+        order_html = (
+            f'<span class="badge badge-safe">{order}</span>'
+            if "Safe" in row["Order"]
+            else f"<strong>{order}</strong>"
+        )
+        act = html.escape(row["Action"])
+        act_cls = "badge-drop" if row["Action"] == "DROP" else "badge-allow"
+        body += (
+            "<tr>"
+            f"<td>{order_html}</td>"
+            f'<td><span class="badge {act_cls}">{act}</span></td>'
+            f"<td>{html.escape(row['Protocol'])}</td>"
+            f"<td>{html.escape(row['Source IP'])}</td>"
+            f"<td>{html.escape(row['Dst Port'])}</td>"
+            f"<td>{html.escape(row['Flags'])}</td>"
+            "</tr>"
+        )
+    return (
+        '<div class="cyber-table-wrap"><table class="cyber-table">'
+        "<thead><tr>"
+        "<th>Order</th><th>Action</th><th>Protocol</th>"
+        "<th>Source IP</th><th>Dst Port</th><th>Flags</th>"
+        "</tr></thead>"
+        f"<tbody>{body}</tbody></table></div>"
+    )
+
+
+def render_cyber_packets_html(packets: List[Dict[str, Any]]) -> str:
+    """Renders recent observed packets as a crisp zero-flash HTML table."""
+    if not packets:
+        return ""
+    body = ""
+    for pkt in packets:
+        lbl = str(pkt.get("label", ""))
+        lbl_cls = "badge-drop" if lbl == "MALICIOUS" else "badge-allow"
+        body += (
+            "<tr>"
+            f"<td>{html.escape(str(pkt.get('src_ip', '')))}</td>"
+            f"<td>{html.escape(str(pkt.get('dst_ip', '')))}</td>"
+            f"<td>{html.escape(str(pkt.get('protocol', '')))}</td>"
+            f"<td>{html.escape(str(pkt.get('dst_port', '')))}</td>"
+            f"<td>{html.escape(str(pkt.get('flags', '')))}</td>"
+            f'<td><span class="badge {lbl_cls}">{html.escape(lbl)}</span></td>'
+            "</tr>"
+        )
+    return (
+        '<div class="cyber-table-wrap"><table class="cyber-table">'
+        "<thead><tr>"
+        "<th>Source IP</th><th>Dest IP</th><th>Protocol</th>"
+        "<th>Dst Port</th><th>Flags</th><th>Label</th>"
+        "</tr></thead>"
+        f"<tbody>{body}</tbody></table></div>"
+    )
+
+
+def _base_layout(title: str, height: int = 320) -> Dict[str, Any]:
     return {
         "title": {"text": title, "font": {"color": "#e2e8f0", "size": 15}},
         "paper_bgcolor": "rgba(0,0,0,0)",
@@ -154,6 +489,8 @@ def _base_layout(title: str, height: int = 330) -> Dict[str, Any]:
         "font": {"color": "#cbd5e1", "family": "Space Grotesk, sans-serif"},
         "height": height,
         "margin": {"l": 42, "r": 20, "t": 46, "b": 38},
+        "uirevision": "cyber_live",
+        "transition": {"duration": 0},
         "legend": {
             "orientation": "h",
             "yanchor": "bottom",
@@ -217,7 +554,7 @@ def build_fitness_chart(timeline: List[Dict[str, Any]]) -> go.Figure:
             font={"color": "#64748b", "size": 14},
         )
 
-    layout = _base_layout("🧬 Real-Time Evolutionary Fitness", height=340)
+    layout = _base_layout("🧬 Real-Time Evolutionary Fitness", height=320)
     layout["xaxis"]["title"] = "Generation"
     layout["yaxis"]["title"] = "Fitness Score"
     fig.update_layout(**layout)
@@ -273,7 +610,7 @@ def build_defense_timeline_chart(timeline: List[Dict[str, Any]]) -> go.Figure:
             font={"color": "#64748b", "size": 14},
         )
 
-    layout = _base_layout("🛡️ Live Packet Defense Stream", height=340)
+    layout = _base_layout("🛡️ Live Packet Defense Stream", height=320)
     layout["xaxis"]["title"] = "Generation"
     layout["yaxis"]["title"] = "Cumulative Packets"
     fig.update_layout(**layout)

@@ -4,6 +4,9 @@ from src.dashboard.charts import (
     build_defense_timeline_chart,
     build_fitness_chart,
     get_cyber_css,
+    render_banner_and_kpis_html,
+    render_cyber_packets_html,
+    render_cyber_rulebook_html,
 )
 from src.dashboard.controller import (
     FirewallDashboardController,
@@ -18,4 +21,7 @@ __all__ = [
     "build_defense_timeline_chart",
     "build_fitness_chart",
     "get_cyber_css",
+    "render_banner_and_kpis_html",
+    "render_cyber_packets_html",
+    "render_cyber_rulebook_html",
 ]
