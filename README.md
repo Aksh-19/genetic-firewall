@@ -8,6 +8,7 @@ A firewall that **evolves** its own packet-filtering rules using a genetic algor
 - **Phase 3**: Rule decoder (protocol, source IP CIDR subnet, destination port, TCP flags, action), first-match-wins evaluator, and asymmetric fitness scoring.
 - **Phase 4**: Real-time evolution against a thread-safe rolling traffic buffer, behavioral heuristic labeling, rule export (`logs/best_rules.txt`), generation logging (`logs/generations.jsonl`), and a live terminal dashboard.
 - **Phase 5**: Live packet filtering via `PacketFilterProxy` (`127.0.0.1:8888`) $\rightarrow$ `TargetServer` (`127.0.0.1:8889`), immutable SSH safety rules, update rate limiting, backup & health-check auto-rollback, and dry-run OS rule translation (`logs/rules_iptables.sh`, `logs/rules_pf.conf`).
+- **Phase 7**: Flamboyant dark Cyber-Command Streamlit Web Dashboard (`src/dashboard/app.py`) with interactive Plotly charts, live Start/Stop/Reset controls, one-click attack simulator buttons, live GA hyperparameter sliders, OS rule preview, and experiment history browser.
 
 ## Setup
 ```bash
@@ -18,7 +19,14 @@ make setup
 
 ## Running the Firewall
 
-### Live Protected Mode (Phases 4 + 5)
+### Cyber Command Web Dashboard (Phase 7)
+Launch the interactive Streamlit web dashboard:
+```bash
+make dashboard
+# or: python src/main.py dashboard
+```
+
+### Live Protected Terminal Mode (Phases 4 + 5)
 Start the live simulator, `PacketFilterProxy`, `TargetServer`, and continuous GA dashboard in Terminal 1:
 ```bash
 python src/main.py live
@@ -43,5 +51,5 @@ make test
 ```
 
 ## Tech Stack
-- **Python 3.9+** (`scapy`, `numpy`, `pyyaml`, `rich`, `click`, `matplotlib`)
+- **Python 3.9+** (`scapy`, `numpy`, `pyyaml`, `rich`, `click`, `matplotlib`, `streamlit`, `plotly`)
 - **Rust** (Phase 6 packet-filtering hot loop)

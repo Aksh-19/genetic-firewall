@@ -1,4 +1,4 @@
-.PHONY: setup test lint format run live static clean
+.PHONY: setup test lint format run live static dashboard clean
 
 setup:
 	pip install -e ".[dev]"
@@ -20,6 +20,9 @@ live:
 
 static:
 	python -m src.main static
+
+dashboard:
+	python -m streamlit run src/dashboard/app.py
 
 clean:
 	find . -type d -name "__pycache__" -exec rm -rf {} +

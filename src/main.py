@@ -1,5 +1,6 @@
 import json
 from pathlib import Path
+import subprocess
 import sys
 import threading
 import time
@@ -706,6 +707,35 @@ def static() -> None:
 
     console.print(results_table)
     plot_fitness_history(engine.history)
+
+
+@cli.command()
+@click.option(
+    "--port",
+    type=int,
+    default=8501,
+    show_default=True,
+    help="Port for the Streamlit Cyber Command dashboard.",
+)
+def dashboard(port: int) -> None:
+    """Launches the Phase 7 Streamlit Cyber Command web dashboard."""
+    app_path = project_root / "src" / "dashboard" / "app.py"
+    console.print(
+        f"[bold cyan]🚀 Launching Genetic Firewall Cyber Command at "
+        f"http://localhost:{port}[/bold cyan]"
+    )
+    subprocess.run(
+        [
+            sys.executable,
+            "-m",
+            "streamlit",
+            "run",
+            str(app_path),
+            "--server.port",
+            str(port),
+        ],
+        check=False,
+    )
 
 
 if __name__ == "__main__":
