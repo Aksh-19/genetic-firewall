@@ -1,5 +1,9 @@
 import json
+import os
+from pathlib import Path
 import time
+
+from streamlit.testing.v1 import AppTest
 
 from src.dashboard.charts import (
     build_accuracy_gauge,
@@ -117,3 +121,33 @@ def test_plotly_charts_and_css_render_cleanly():
     assert len(build_defense_timeline_chart(sample_timeline).data) == 3
     donut = build_confusion_donut_chart({"tp": 150, "tn": 90, "fn": 0, "fp": 1})
     assert donut.data[0].values == (150, 90, 0, 1)
+
+
+def test_streamlit_app_renders_and_controls(monkeypatch):
+    monkeypatch.setenv("GF_DASHBOARD_NO_PROXY", "1")
+    monkeypatch.setenv("GF_STREAMLIT_TEST", "1")
+
+    app_path = Path(__file__).resolve().parent.parent / "src" / "dashboard" / "app.py"
+    at = AppTest.from_file(str(app_path), default_timeout=10)
+    at.run()
+    assert not at.exception
+
+    # Click Start in sidebar
+    start_btn = [b for b in at.sidebar.button if "Start" in b.label][0]
+    start_btn.click().run()
+    assert not at.exception
+
+    ctrl = at.session_state["fw_controller"]
+    assert ctrl.is_running() is True
+
+    # Trigger a simulated SYN flood burst from the UI button
+    syn_btn = [b for b in at.sidebar.button if "SYN Flood" in b.label][0]
+    syn_btn.click().run()
+    assert not at.exception
+
+    # Click Stop cleanly so background threads terminate before test ends
+    stop_btn = [b for b in at.sidebar.button if "Stop" in b.label][0]
+    stop_btn.click().run()
+    assert not at.exception
+    assert ctrl.is_running() is False
+    assert os.environ.get("GF_DASHBOARD_NO_PROXY") == "1"
