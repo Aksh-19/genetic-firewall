@@ -85,9 +85,36 @@ class FirewallDashboardController:
         self._proxy_port: Optional[int] = None
         self._server_port: Optional[int] = None
         self._running = False
+        self._initialized = False
+
+        self._proxy_base: Dict[str, int] = self._zero_proxy_stats()
+        self._server_base: Dict[str, int] = self._zero_server_stats()
 
         self._timeline: Deque[Dict[str, Any]] = deque(maxlen=240)
         self._latest_state: Dict[str, Any] = self._empty_state()
+
+    @staticmethod
+    def _zero_proxy_stats() -> Dict[str, int]:
+        return {
+            "received_total": 0,
+            "forwarded_total": 0,
+            "dropped_total": 0,
+            "dropped_attacks": 0,
+            "dropped_legit": 0,
+        }
+
+    @staticmethod
+    def _zero_server_stats() -> Dict[str, int]:
+        return {
+            "total_received": 0,
+            "legit_received": 0,
+            "attack_received": 0,
+            "health_checks_ok": 0,
+        }
+
+    @staticmethod
+    def _sum_counters(base: Dict[str, int], delta: Dict[str, int]) -> Dict[str, int]:
+        return {k: int(base.get(k, 0)) + int(delta.get(k, 0)) for k in base}
 
     def _load_config(self) -> Dict[str, Any]:
         if self.config_path.exists():
@@ -159,8 +186,12 @@ class FirewallDashboardController:
         with self._lock:
             return self._running
 
+    def has_started(self) -> bool:
+        with self._lock:
+            return self._initialized
+
     def start(self, auto_cycle: bool = True) -> None:
-        """Starts TargetServer, Proxy, LiveTrafficStream, and GAEngine threads."""
+        """Starts fresh (first run / after Reset) or resumes from Pause."""
         with self._lock:
             if self._running:
                 return
@@ -169,22 +200,52 @@ class FirewallDashboardController:
             tr_cfg = self.cfg.get("traffic", {})
             lb_cfg = self.cfg.get("labeler", {})
             ap_cfg = self.cfg.get("applier", {})
-
             rules_count = int(ga_cfg.get("rules_count", 8))
-            labeler = HeuristicLabeler(
-                window_seconds=float(lb_cfg.get("window_seconds", 5.0)),
-                syn_threshold=int(lb_cfg.get("syn_threshold", 10)),
-                subnet_syn_threshold=int(lb_cfg.get("subnet_syn_threshold", 18)),
-                port_scan_threshold=int(lb_cfg.get("port_scan_threshold", 6)),
-                udp_threshold=int(lb_cfg.get("udp_threshold", 15)),
-                subnet_udp_threshold=int(lb_cfg.get("subnet_udp_threshold", 20)),
-            )
-            buffer = RollingTrafficBuffer(
-                capacity=int(tr_cfg.get("buffer_capacity", 600)),
-                labeler=labeler,
-            )
-            stop_event = threading.Event()
 
+            resuming = (
+                self._initialized
+                and self._buffer is not None
+                and self._engine is not None
+                and self._applier is not None
+                and self._logger is not None
+            )
+
+            if not resuming:
+                labeler = HeuristicLabeler(
+                    window_seconds=float(lb_cfg.get("window_seconds", 5.0)),
+                    syn_threshold=int(lb_cfg.get("syn_threshold", 10)),
+                    subnet_syn_threshold=int(lb_cfg.get("subnet_syn_threshold", 18)),
+                    port_scan_threshold=int(lb_cfg.get("port_scan_threshold", 6)),
+                    udp_threshold=int(lb_cfg.get("udp_threshold", 15)),
+                    subnet_udp_threshold=int(lb_cfg.get("subnet_udp_threshold", 20)),
+                )
+                buffer = RollingTrafficBuffer(
+                    capacity=int(tr_cfg.get("buffer_capacity", 600)),
+                    labeler=labeler,
+                )
+                engine = GAEngine(
+                    chromosome_length=rules_count * BITS_PER_RULE,
+                    population_size=int(ga_cfg.get("population_size", 50)),
+                    crossover_rate=float(ga_cfg.get("crossover_rate", 0.85)),
+                    mutation_rate=float(ga_cfg.get("mutation_rate", 0.03)),
+                    tournament_size=int(ga_cfg.get("tournament_size", 3)),
+                    elitism_count=int(ga_cfg.get("elitism_count", 2)),
+                    immigrant_rate=float(ga_cfg.get("immigrant_rate", 0.12)),
+                )
+                self.log_dir.mkdir(parents=True, exist_ok=True)
+                logger = GenerationLogger(log_path=self.log_dir / "generations.jsonl")
+                applier: Optional[RuleApplier] = None
+            else:
+                assert self._buffer is not None
+                assert self._engine is not None
+                assert self._applier is not None
+                assert self._logger is not None
+                buffer = self._buffer
+                engine = self._engine
+                applier = self._applier
+                logger = self._logger
+
+            stop_event = threading.Event()
             proxy: Optional[PacketFilterProxy] = None
             server: Optional[TargetServer] = None
             proxy_port: Optional[int] = None
@@ -192,7 +253,6 @@ class FirewallDashboardController:
             health_fn = None
 
             if self.use_proxy:
-                # Bind ephemeral localhost ports (0) if preferred ports are occupied
                 server_host = str(ap_cfg.get("server_host", "127.0.0.1"))
                 proxy_host = str(ap_cfg.get("proxy_host", "127.0.0.1"))
                 health_timeout = float(ap_cfg.get("health_check_timeout", 0.5))
@@ -200,12 +260,16 @@ class FirewallDashboardController:
                 server = TargetServer(host=server_host, port=0)
                 server_port = server.start(stop_event)
 
+                existing_rules = (
+                    applier.stats()["active_rules"] if applier is not None else None
+                )
                 proxy = PacketFilterProxy(
                     listen_host=proxy_host,
                     listen_port=0,
                     target_host=server_host,
                     target_port=server_port,
                     traffic_buffer=buffer,
+                    initial_rules=existing_rules,
                 )
                 proxy_port = proxy.start(stop_event)
                 health_fn = lambda: check_proxy_connectivity(  # noqa: E731
@@ -214,18 +278,24 @@ class FirewallDashboardController:
             else:
                 health_timeout = 0.5
 
-            applier = RuleApplier(
-                proxy=proxy,
-                min_generations_between_updates=int(
-                    ap_cfg.get("min_generations_between_updates", 8)
-                ),
-                min_fitness_improvement_pct=float(
-                    ap_cfg.get("min_fitness_improvement_pct", 0.05)
-                ),
-                health_check_fn=health_fn,
-                rollback_timeout=health_timeout * 2.0,
-                dry_run_export_dir=self.log_dir,
-            )
+            if applier is None:
+                applier = RuleApplier(
+                    proxy=proxy,
+                    min_generations_between_updates=int(
+                        ap_cfg.get("min_generations_between_updates", 8)
+                    ),
+                    min_fitness_improvement_pct=float(
+                        ap_cfg.get("min_fitness_improvement_pct", 0.05)
+                    ),
+                    health_check_fn=health_fn,
+                    rollback_timeout=health_timeout * 2.0,
+                    dry_run_export_dir=self.log_dir,
+                )
+            else:
+                applier.proxy = proxy
+                applier.health_check_fn = health_fn
+                if proxy is not None:
+                    proxy.set_rules(applier.stats()["active_rules"])
 
             stream = LiveTrafficStream(
                 buffer=buffer,
@@ -238,19 +308,6 @@ class FirewallDashboardController:
                 proxy_port=proxy_port if self.use_proxy else None,
             )
 
-            engine = GAEngine(
-                chromosome_length=rules_count * BITS_PER_RULE,
-                population_size=int(ga_cfg.get("population_size", 50)),
-                crossover_rate=float(ga_cfg.get("crossover_rate", 0.85)),
-                mutation_rate=float(ga_cfg.get("mutation_rate", 0.03)),
-                tournament_size=int(ga_cfg.get("tournament_size", 3)),
-                elitism_count=int(ga_cfg.get("elitism_count", 2)),
-                immigrant_rate=float(ga_cfg.get("immigrant_rate", 0.12)),
-            )
-
-            self.log_dir.mkdir(parents=True, exist_ok=True)
-            logger = GenerationLogger(log_path=self.log_dir / "generations.jsonl")
-
             self._stop_event = stop_event
             self._buffer = buffer
             self._server = server
@@ -261,12 +318,20 @@ class FirewallDashboardController:
             self._stream = stream
             self._engine = engine
             self._logger = logger
-            self._timeline.clear()
-            self._latest_state = self._empty_state()
+
+            if not resuming:
+                self._timeline.clear()
+                self._proxy_base = self._zero_proxy_stats()
+                self._server_base = self._zero_server_stats()
+                self._latest_state = self._empty_state()
+
             self._latest_state["running"] = True
             self._latest_state["auto_cycle"] = auto_cycle
+            self._latest_state["proxy_port"] = proxy_port
+            self._latest_state["server_port"] = server_port
             self._latest_state["active_rules"] = applier.stats()["active_rules"]
             self._latest_state["safety_count"] = len(applier.safety_rules)
+            self._initialized = True
             self._running = True
 
             snapshot_holder: Dict[str, List[Dict[str, Any]]] = {"packets": []}
@@ -321,8 +386,16 @@ class FirewallDashboardController:
 
                 ap_stats = applier.stats()
                 buf_stats = buffer.stats()
-                p_stats = proxy.stats() if proxy is not None else {}
-                s_stats = server.stats() if server is not None else {}
+                p_stats = (
+                    self._sum_counters(self._proxy_base, proxy.stats())
+                    if proxy is not None
+                    else self._proxy_base
+                )
+                s_stats = (
+                    self._sum_counters(self._server_base, server.stats())
+                    if server is not None
+                    else self._server_base
+                )
 
                 point = {
                     "time": datetime.now(timezone.utc).strftime("%H:%M:%S"),
@@ -360,8 +433,8 @@ class FirewallDashboardController:
                             "avg_fitness": gen_stats["avg_fitness"],
                             "eval_stats": eval_stats,
                             "buffer_stats": buf_stats,
-                            "proxy_stats": p_stats or self._latest_state["proxy_stats"],
-                            "server_stats": s_stats or self._latest_state["server_stats"],
+                            "proxy_stats": p_stats,
+                            "server_stats": s_stats,
                             "applier_stats": ap_stats,
                             "best_rules": rules,
                             "active_rules": ap_stats["active_rules"],
@@ -401,7 +474,7 @@ class FirewallDashboardController:
             self._ga_thread = ga_thread
 
     def stop(self) -> None:
-        """Gracefully stops all background threads and closes sockets."""
+        """Pauses background threads cleanly while preserving evolved state."""
         with self._lock:
             if not self._running and self._stop_event is None:
                 return
@@ -424,11 +497,32 @@ class FirewallDashboardController:
         if server is not None:
             server.join(timeout=2.0)
 
+        with self._lock:
+            if proxy is not None:
+                self._proxy_base = self._sum_counters(self._proxy_base, proxy.stats())
+                self._latest_state["proxy_stats"] = dict(self._proxy_base)
+            if server is not None:
+                self._server_base = self._sum_counters(self._server_base, server.stats())
+                self._latest_state["server_stats"] = dict(self._server_base)
+            self._proxy = None
+            self._server = None
+            self._proxy_port = None
+            self._server_port = None
+            self._stream = None
+            self._stop_event = None
+            self._ga_thread = None
+
     def reset(self, auto_cycle: bool = True) -> None:
-        """Stops active threads, clears telemetry, and restarts cleanly."""
+        """Stops active threads, clears all evolved history, and restarts at Gen 0."""
         self.stop()
         with self._lock:
+            self._initialized = False
+            self._buffer = None
+            self._engine = None
+            self._applier = None
             self._timeline.clear()
+            self._proxy_base = self._zero_proxy_stats()
+            self._server_base = self._zero_server_stats()
             self._proxy_port = None
             self._server_port = None
             self._latest_state = self._empty_state()
@@ -520,10 +614,13 @@ class FirewallDashboardController:
         """Returns a thread-safe snapshot of live metrics, rules, and timeline."""
         with self._lock:
             state = dict(self._latest_state)
+            state["has_started"] = self._initialized
             if self._buffer is not None:
                 state["buffer_stats"] = self._buffer.stats()
             if self._proxy is not None:
-                state["proxy_stats"] = self._proxy.stats()
+                state["proxy_stats"] = self._sum_counters(
+                    self._proxy_base, self._proxy.stats()
+                )
                 ext = self._proxy.external_phase()
                 if ext:
                     state["traffic_phase"] = ext
@@ -532,7 +629,9 @@ class FirewallDashboardController:
             elif self._stream is not None:
                 state["traffic_phase"] = self._stream.current_phase
             if self._server is not None:
-                state["server_stats"] = self._server.stats()
+                state["server_stats"] = self._sum_counters(
+                    self._server_base, self._server.stats()
+                )
             if self._applier is not None:
                 ap_stats = self._applier.stats()
                 state["applier_stats"] = ap_stats
