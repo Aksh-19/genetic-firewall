@@ -481,22 +481,30 @@ def render_cyber_packets_html(packets: List[Dict[str, Any]]) -> str:
     )
 
 
-def _base_layout(title: str, height: int = 320) -> Dict[str, Any]:
+def _base_layout(title: str, height: int = 350) -> Dict[str, Any]:
     return {
-        "title": {"text": title, "font": {"color": "#e2e8f0", "size": 15}},
+        "title": {
+            "text": title,
+            "x": 0.01,
+            "xanchor": "left",
+            "y": 0.97,
+            "yanchor": "top",
+            "font": {"color": "#e2e8f0", "size": 15},
+        },
         "paper_bgcolor": "rgba(0,0,0,0)",
         "plot_bgcolor": "rgba(13, 20, 38, 0.72)",
         "font": {"color": "#cbd5e1", "family": "Space Grotesk, sans-serif"},
         "height": height,
-        "margin": {"l": 42, "r": 20, "t": 46, "b": 38},
+        "margin": {"l": 44, "r": 20, "t": 86, "b": 44},
         "uirevision": "cyber_live",
         "transition": {"duration": 0},
         "legend": {
             "orientation": "h",
             "yanchor": "bottom",
             "y": 1.02,
-            "xanchor": "right",
-            "x": 1,
+            "xanchor": "left",
+            "x": 0.0,
+            "bgcolor": "rgba(0,0,0,0)",
             "font": {"size": 11},
         },
         "xaxis": {
@@ -554,7 +562,7 @@ def build_fitness_chart(timeline: List[Dict[str, Any]]) -> go.Figure:
             font={"color": "#64748b", "size": 14},
         )
 
-    layout = _base_layout("🧬 Real-Time Evolutionary Fitness", height=320)
+    layout = _base_layout("🧬 Real-Time Evolutionary Fitness", height=350)
     layout["xaxis"]["title"] = "Generation"
     layout["yaxis"]["title"] = "Fitness Score"
     fig.update_layout(**layout)
@@ -610,7 +618,7 @@ def build_defense_timeline_chart(timeline: List[Dict[str, Any]]) -> go.Figure:
             font={"color": "#64748b", "size": 14},
         )
 
-    layout = _base_layout("🛡️ Live Packet Defense Stream", height=320)
+    layout = _base_layout("🛡️ Live Packet Defense Stream", height=350)
     layout["xaxis"]["title"] = "Generation"
     layout["yaxis"]["title"] = "Cumulative Packets"
     fig.update_layout(**layout)
